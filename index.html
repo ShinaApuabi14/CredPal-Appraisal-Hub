@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CredPal Appraisal Hub</title>
+  <meta name="description" content="CredPal personal and departmental performance appraisal hub" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="assets/credpal-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- ================= SIGN IN ================= -->
+  <section class="login-screen" id="loginScreen">
+    <div class="login-card card">
+      <div class="login-brand">
+        <img class="brand-logo js-logo" alt="CredPal logo" />
+        <span class="brand-fallback js-logo-fallback" hidden>Cred<b>Pal</b></span>
+      </div>
+      <p class="eyebrow">Appraisal Hub</p>
+      <h1 class="js-app-title">CredPal Appraisal Hub</h1>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth="login">Sign in</button>
+        <button type="button" class="auth-tab" data-auth="signup">Sign up</button>
+      </div>
+      <div class="auth-msg" id="authMsg" hidden></div>
+
+      <!-- Sign in -->
+      <form id="loginForm" class="auth-pane" data-pane="login" autocomplete="on">
+        <div class="field"><label for="loginEmail">Official email</label><input id="loginEmail" name="email" type="email" autocomplete="username" placeholder="name@credpal.com" required /></div>
+        <div class="field"><label for="loginPassword">Password</label>
+          <div class="pw-wrap"><input id="loginPassword" name="password" type="password" autocomplete="current-password" required /><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div>
+        </div>
+        <button class="btn primary block" type="submit" id="loginBtn">Sign in</button>
+        <p class="auth-links"><button type="button" class="link-btn" data-auth="reset">Forgot password?</button></p>
+      </form>
+
+      <!-- Sign up -->
+      <form id="signupForm" class="auth-pane" data-pane="signup" autocomplete="on" hidden>
+        <p class="muted small">Use your official email. Your request goes to People Operations, and you can sign in once they approve it.</p>
+        <div class="su-step1">
+          <div class="field"><label for="suName">Full name</label><input id="suName" name="fullName" autocomplete="name" required /></div>
+          <div class="field"><label for="suEmail">Official email</label><input id="suEmail" name="email" type="email" autocomplete="email" class="js-domain-ph" required /></div>
+        </div>
+        <div class="su-step2" hidden>
+          <div class="field js-code-field"><label for="suCode">6-digit code from your email</label><input id="suCode" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></div>
+          <div class="field"><label for="suPassword">Create a password</label>
+            <div class="pw-wrap"><input id="suPassword" name="password" type="password" autocomplete="new-password" /><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div>
+            <span class="hint js-pw-hint">At least 8 characters, with a letter and a number</span>
+          </div>
+          <div class="field"><label for="suConfirm">Confirm password</label><input id="suConfirm" name="confirm" type="password" autocomplete="new-password" /></div>
+        </div>
+        <button class="btn primary block" type="submit" id="suBtn">Continue</button>
+        <p class="auth-links"><button type="button" class="link-btn" data-auth="login">Already have an account? Sign in</button></p>
+      </form>
+
+      <!-- Forgot password -->
+      <form id="resetForm" class="auth-pane" data-pane="reset" autocomplete="on" hidden>
+        <p class="muted small">Enter your official email. We'll send a code so you can set a new password.</p>
+        <div class="field"><label for="rsEmail">Official email</label><input id="rsEmail" name="email" type="email" autocomplete="email" class="js-domain-ph" required /></div>
+        <div class="rs-step2" hidden>
+          <div class="field js-code-field"><label for="rsCode">6-digit code from your email</label><input id="rsCode" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></div>
+          <div class="field"><label for="rsPassword">New password</label>
+            <div class="pw-wrap"><input id="rsPassword" name="password" type="password" autocomplete="new-password" /><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div>
+            <span class="hint js-pw-hint">At least 8 characters, with a letter and a number</span>
+          </div>
+          <div class="field"><label for="rsConfirm">Confirm new password</label><input id="rsConfirm" name="confirm" type="password" autocomplete="new-password" /></div>
+        </div>
+        <button class="btn primary block" type="submit" id="rsBtn">Send code</button>
+        <p class="auth-links"><button type="button" class="link-btn" data-auth="login">Back to sign in</button></p>
+      </form>
+      <p class="login-error" id="loginError" role="alert"></p>
+      <div class="demo-accounts" id="demoAccounts" hidden></div>
+    </div>
+  </section>
+
+  <!-- ================= APP ================= -->
+  <div id="appShell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo js-logo" alt="CredPal logo" />
+        <span class="brand-fallback js-logo-fallback" hidden>Cred<b>Pal</b></span>
+        <div class="brand-text">
+          <span class="brand-title js-app-title">CredPal Appraisal Hub</span>
+          <span class="brand-sub" id="periodLabel">Review period</span>
+        </div>
+      </div>
+      <nav class="tabs" id="tabs" aria-label="Main"></nav>
+      <button class="sync-pill" id="syncPill" title="Refresh from Google Sheets"><span class="dot"></span><span id="syncText">Connecting…</span></button>
+      <div class="user-chip" id="userChip">
+        <div class="avatar sm" id="userAvatar"></div>
+        <div class="user-meta"><b id="userName"></b><span id="userRole"></span></div>
+        <button class="btn ghost small" id="logoutBtn">Sign out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="demoBanner" class="banner" hidden>
+        Demo mode: sample data stored in this browser. Add your Apps Script URL in <code>js/config.js</code> to go live.
+      </div>
+
+      <!-- MY DASHBOARD (everyone) -->
+      <section class="view" id="view-dashboard"><div id="dashBody"></div></section>
+
+      <!-- MY TEAM (line managers) -->
+      <section class="view" id="view-team">
+        <div class="section-head"><div><p class="eyebrow">Direct reports</p><h1>My team</h1></div></div>
+        <div id="teamBody"></div>
+      </section>
+
+      <!-- APPRAISAL -->
+      <section class="view" id="view-appraisal">
+        <div class="section-head">
+          <div><p class="eyebrow">CredPal Performance Appraisal Form</p><h1 id="apHeading">My appraisal</h1></div>
+          <button class="btn small" id="apBack" hidden>← Back to my team</button>
+        </div>
+        <div id="apLocked"></div>
+        <form id="appraisalForm" class="form-layout" autocomplete="off">
+          <div class="form-main" id="appraisalFields"></div>
+          <aside class="form-side">
+            <div class="card score-card sticky">
+              <p class="eyebrow">Live score</p>
+              <div class="score-big" id="apScore">--</div>
+              <div class="score-band" id="apBand">Rate items to see a score</div>
+              <div class="score-split">
+                <div><span class="muted">KPIs / OKRs</span><b id="apKpi">--</b></div>
+                <div><span class="muted">Competencies</span><b id="apComp">--</b></div>
+              </div>
+              <div class="score-note" id="apNote"></div>
+              <button type="submit" class="btn primary block" id="apSubmit">Submit appraisal</button>
+              <button type="reset" class="btn ghost block">Clear form</button>
+            </div>
+          </aside>
+        </form>
+      </section>
+
+      <!-- DEPARTMENT -->
+      <section class="view" id="view-department">
+        <div class="section-head">
+          <div><p class="eyebrow">Departmental Performance Scorecard</p><h1 id="dsHeading">My department</h1></div>
+          <select id="dsViewDept" hidden></select>
+        </div>
+        <div id="deptSummary"></div>
+        <div id="dsLocked"></div>
+        <form id="deptForm" class="form-layout" autocomplete="off">
+          <div class="form-main" id="deptFields"></div>
+          <aside class="form-side">
+            <div class="card score-card sticky">
+              <p class="eyebrow">Live department score</p>
+              <div class="score-big" id="dsScore">--</div>
+              <div class="score-band" id="dsBand">Rate metrics to see a score</div>
+              <div class="persp-mini" id="dsPersp"></div>
+              <button type="submit" class="btn primary block">Submit scorecard</button>
+              <button type="reset" class="btn ghost block">Clear form</button>
+            </div>
+          </aside>
+        </form>
+      </section>
+
+      <!-- HOUSE CUP (everyone) -->
+      <section class="view" id="view-housecup">
+        <div class="section-head"><div><p class="eyebrow">Department points</p><h1>The House Cup</h1></div></div>
+        <div class="card explainer">
+          <div class="explain-grid">
+            <div><span class="step">1</span><h3>Departments earn points</h3><p>Each month a department scorecard produces a score out of 100. That score becomes the department's house points for the month.</p></div>
+            <div><span class="step">2</span><h3>Points build over the period</h3><p>Monthly points add up across the review window. The department's average month sets its influence on staff.</p></div>
+            <div><span class="step">3</span><h3>Your house moves your score</h3><p id="influenceText"></p></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Monthly department scores</h2><span class="muted">Months outside the review window are dimmed</span></div>
+          <div class="table-wrap"><table class="data-table heat" id="cupTable"></table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Score trend</h2><span class="muted">Click a name to hide or show its line</span></div>
+          <div id="trendChart"></div>
+          <div id="trendLegend" class="legend"></div>
+        </div>
+      </section>
+
+      <!-- ADMIN: COMPANY OVERVIEW -->
+      <section class="view" id="view-overview">
+        <div class="hero">
+          <div>
+            <p class="eyebrow">Admin · company overview</p>
+            <h1>Every score, live from the sheet.</h1>
+            <p class="lede">Personal appraisals from staff and line managers, monthly departmental scorecards, and a House Cup where each department's results lift or pull down its members' final scores.</p>
+          </div>
+          <div class="hero-orb" aria-hidden="true"><div class="orb-ring"></div><div class="orb-core" id="heroScore">--</div><span class="orb-label">Company avg. final score</span></div>
+        </div>
+        <div class="kpi-row" id="kpiRow"></div>
+        <div class="grid-2">
+          <div class="card"><div class="card-head"><h2>House Cup standings</h2><span class="muted" id="cupWindow"></span></div><div id="cupBars" class="bars"></div></div>
+          <div class="card"><div class="card-head"><h2>Rating distribution</h2><span class="muted">Final scores, this period</span></div><div id="distChart"></div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card"><div class="card-head"><h2>Top performers</h2><button class="link-btn" data-goto="staff">View all</button></div><div id="topList" class="list"></div></div>
+          <div class="card"><div class="card-head"><h2>Appraisal progress by department</h2><span class="muted">Complete · open</span></div><div id="progressList" class="list"></div></div>
+        </div>
+      </section>
+
+      <!-- ADMIN: ALL STAFF -->
+      <section class="view" id="view-staff">
+        <div class="section-head">
+          <div><p class="eyebrow">Admin · directory</p><h1>All staff</h1></div>
+          <div class="filters">
+            <input type="search" id="staffSearch" placeholder="Search name, ID or role" />
+            <select id="staffDept"><option value="">All departments</option></select>
+            <select id="staffStatus">
+              <option value="">All statuses</option>
+              <option>Complete</option><option>Manager only</option><option>Self only</option><option>Pending</option>
+            </select>
+            <select id="staffAccess">
+              <option value="">Open and locked</option><option value="open">Appraisal open</option><option value="locked">Appraisal locked</option>
+            </select>
+          </div>
+        </div>
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table class="data-table" id="staffTable">
+              <thead>
+                <tr>
+                  <th data-sort="StaffID">Staff ID</th>
+                  <th data-sort="FullName">Name</th>
+                  <th data-sort="Department">Department</th>
+                  <th data-sort="Role">Role</th>
+                  <th data-sort="accessOpen">Appraisal</th>
+                  <th data-sort="status">Status</th>
+                  <th data-sort="personal" class="num">Personal</th>
+                  <th data-sort="deptAvg" class="num">Dept.</th>
+                  <th data-sort="houseEffect" class="num">House effect</th>
+                  <th data-sort="final" class="num">Final</th>
+                  <th data-sort="rating">Rating</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="table-foot muted" id="staffCount"></p>
+        </div>
+      </section>
+
+      <!-- ADMIN: SIGN-UPS -->
+      <section class="view" id="view-signups">
+        <div class="section-head">
+          <div><p class="eyebrow">Admin · account approvals</p><h1>Sign-ups</h1></div>
+          <div class="filters">
+            <input type="search" id="acSearch" placeholder="Search name or email" />
+            <select id="acStatus"><option value="">All statuses</option><option selected>Pending</option><option>Approved</option><option>Rejected</option><option>Suspended</option></select>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:-8px">You can also approve in the <b>Accounts</b> sheet: fill in StaffID, then set Status to Approved.</p>
+        <div class="card table-card">
+          <div class="table-wrap"><table class="data-table" id="acTable"></table></div>
+        </div>
+      </section>
+
+      <!-- ADMIN: DOCUMENTS -->
+      <section class="view" id="view-documents">
+        <div class="section-head"><div><p class="eyebrow">Admin · Word document uploads</p><h1>Appraisal documents</h1></div></div>
+        <div class="grid-2 docs-grid">
+          <form class="card" id="docForm">
+            <h2>Upload a completed form</h2>
+            <p class="muted">Upload the filled Word version of the Personal Appraisal Form or the Departmental Scorecard. Files are saved to Google Drive and logged in the Documents sheet.</p>
+            <div class="field"><label>Form type</label>
+              <select name="FormType" id="docType" required>
+                <option value="Personal Appraisal">Personal Appraisal Form</option>
+                <option value="Departmental Scorecard">Departmental Performance Scorecard</option>
+              </select>
+            </div>
+            <div class="field" id="docStaffField"><label>Staff member</label><select name="StaffID" id="docStaff"></select></div>
+            <div class="field" id="docDeptField" hidden><label>Department</label><select name="Department" id="docDept"></select></div>
+            <div class="field"><label>Submitted by</label>
+              <select name="SubmittedBy" id="docBy">
+                <option>Appraisee</option><option>Line Manager</option><option>Department Lead</option><option>People Operations</option>
+              </select>
+            </div>
+            <div class="field"><label>Word document (.doc or .docx)</label>
+              <label class="dropzone"><input type="file" id="docFile" accept=".doc,.docx" required /><span class="dz-text">Drop the file here or click to choose</span></label>
+            </div>
+            <div class="field"><label>Notes</label><textarea name="Notes" rows="2" placeholder="Optional"></textarea></div>
+            <button class="btn primary block" type="submit">Upload document</button>
+          </form>
+          <div class="card">
+            <div class="card-head"><h2>Uploaded documents</h2><span class="muted" id="docCount"></span></div>
+            <div id="docList" class="list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span id="footerText">CredPal Appraisal Hub</span>
+      <span class="muted" id="lastSync"></span>
+    </footer>
+  </div>
+
+  <!-- Staff profile modal (admin) -->
+  <div class="modal" id="profileModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="profileName">
+      <button class="modal-close" data-close aria-label="Close">×</button>
+      <div id="profileBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/definitions.js"></script>
+  <script src="js/sample-data.js"></script>
+  <script src="js/access.js"></script>
+  <script src="js/scoring.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
