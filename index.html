@@ -143,24 +143,11 @@
       <!-- DEPARTMENT -->
       <section class="view" id="view-department">
         <div class="section-head">
-          <div><p class="eyebrow">Departmental Performance Scorecard</p><h1 id="dsHeading">My department</h1></div>
+          <div><p class="eyebrow">Monthly department rating</p><h1 id="dsHeading">My department</h1></div>
           <select id="dsViewDept" hidden></select>
         </div>
         <div id="deptSummary"></div>
-        <div id="dsLocked"></div>
-        <form id="deptForm" class="form-layout" autocomplete="off">
-          <div class="form-main" id="deptFields"></div>
-          <aside class="form-side">
-            <div class="card score-card sticky">
-              <p class="eyebrow">Live department score</p>
-              <div class="score-big" id="dsScore">--</div>
-              <div class="score-band" id="dsBand">Rate metrics to see a score</div>
-              <div class="persp-mini" id="dsPersp"></div>
-              <button type="submit" class="btn primary block">Submit scorecard</button>
-              <button type="reset" class="btn ghost block">Clear form</button>
-            </div>
-          </aside>
-        </form>
+        <div id="rateBody"></div>
       </section>
 
       <!-- HOUSE CUP (everyone) -->
@@ -168,13 +155,13 @@
         <div class="section-head"><div><p class="eyebrow">Department points</p><h1>The House Cup</h1></div></div>
         <div class="card explainer">
           <div class="explain-grid">
-            <div><span class="step">1</span><h3>Departments earn points</h3><p>Each month a department scorecard produces a score out of 100. That score becomes the department's house points for the month.</p></div>
+            <div><span class="step">1</span><h3>Departments earn points</h3><p>Each month every staff member rates each department from 1 to 5. The department's average rating becomes its house points out of 100 (an average of 4 is 80 points).</p></div>
             <div><span class="step">2</span><h3>Points build over the period</h3><p>Monthly points add up across the review window. The department's average month sets its influence on staff.</p></div>
             <div><span class="step">3</span><h3>Your house moves your score</h3><p id="influenceText"></p></div>
           </div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Monthly department scores</h2><span class="muted">Months outside the review window are dimmed</span></div>
+          <div class="card-head"><h2>Monthly department points</h2><span class="muted">Months outside the review window are dimmed</span></div>
           <div class="table-wrap"><table class="data-table heat" id="cupTable"></table></div>
         </div>
         <div class="card">
