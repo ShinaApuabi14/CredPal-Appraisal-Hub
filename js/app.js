@@ -190,10 +190,13 @@
       db.appraisals.push(p); demoSave(db); return { ok: true, id: p.AppraisalID };
     }
     if (action === 'submitDeptScore') {
-      const denied = checkScorecardPermission(u, p.Department); if (denied) fail(denied);
-      p.RecordID = id('DS', db.deptScores); p.Timestamp = nowIso();
-      if (!u.isAdmin) p.Reviewer = u.FullName;
-      db.deptScores.push(p); demoSave(db); return { ok: true, id: p.RecordID };
+      if (!db.departments.some(function (d) { return d.Department === p.Department; })) fail('Unknown department');
+      const denied = checkDeptRatingPermission(u, p.Department, db.settings); if (denied) fail(denied);
+      const rating = Math.round(Number(p.OverallRating));
+      if (!(rating >= 1 && rating <= 5)) fail('Choose a rating from 1 to 5');
+      const row = { RecordID: id('DS', db.deptScores), Timestamp: nowIso(), Department: p.Department, Month: currentMonth(),
+        RaterID: u.StaffID, Reviewer: u.FullName, RaterDepartment: u.Department, OverallRating: rating, ReviewerSummary: String(p.ReviewerSummary || '').slice(0, 1000) };
+      db.deptScores.push(row); demoSave(db); return { ok: true, id: row.RecordID };
     }
     if (action === 'uploadDocument') {
       const meta = p.meta;
@@ -394,7 +397,7 @@
     session = null; user = null; raw = null; C = null; navSignature = '';
     try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
     closeProfile();
-    $('#appraisalForm').reset(); $('#deptForm').reset();
+    $('#appraisalForm').reset(); rateSig = ''; $('#rateBody').innerHTML = '';
     showLogin(message);
   }
 
@@ -415,7 +418,7 @@
   function allowedViews() {
     const v = [['dashboard', 'My Dashboard'], ['appraisal', (user.canAppraise ? '' : '🔒 ') + 'My Appraisal']];
     if (user.isManager) v.push(['team', 'My Team']);
-    v.push(['department', 'Department'], ['housecup', 'House Cup']);
+    v.push(['department', 'Departments'], ['housecup', 'House Cup']);
     if (user.isAdmin) {
       const pending = raw && raw.accounts ? raw.accounts.filter(function (a) { return a.Status === 'Pending'; }).length : 0;
       v.push(['overview', 'Company Overview'], ['staff', 'All Staff'], ['signups', 'Sign-ups' + (pending ? ' (' + pending + ')' : '')], ['documents', 'Documents']);
@@ -542,7 +545,7 @@
     html += '<div class="card"><div class="card-head"><h2>My house: ' + esc(s.Department) + '</h2>' + (d ? '<span class="chip r3">Rank ' + d.rank + ' of ' + C.departments.length + '</span>' : '') + '</div>';
     if (d) {
       html += '<div class="mini-stats"><div><span class="muted">House points</span><b>' + fmt(d.housePoints, 0) + '</b></div><div><span class="muted">Period average</span><b>' + fmt(d.periodAvg) + '</b></div><div><span class="muted">Latest month</span><b>' + fmt(d.latestScore) + '</b></div></div>' +
-        '<div class="month-chips">' + Object.keys(d.months).sort().map(function (m) { const v = d.months[m].result.score; return '<span class="chip r' + (Scoring.band(v) || { rating: 1 }).rating + '">' + monthLabel(m) + ': ' + fmt(v) + '</span>'; }).join(' ') + '</div>' +
+        '<div class="month-chips">' + Object.keys(d.months).sort().map(function (m) { const v = d.months[m].result.score; return '<span class="chip r' + (Scoring.ratingBand(v) || { rating: 1 }).rating + '">' + monthLabel(m) + ': ' + fmt(v) + '</span>'; }).join(' ') + '</div>' +
         '<p class="muted">Your department contributes ' + Math.round(C.influence * 100) + '% of your final score.</p>';
     }
     const docs = C.documents.filter(function (x) { return x.StaffID === s.StaffID; });
@@ -658,48 +661,116 @@
     if (!dsDept || !C.deptMap[dsDept]) dsDept = user.Department;
     const d = C.deptMap[dsDept];
     $('#dsHeading').textContent = d ? d.Department : 'My department';
+    renderRating();
     if (!d) { $('#deptSummary').innerHTML = '<p class="empty">Department not found.</p>'; return; }
     const months = Object.keys(d.months).sort();
-    const latest = d.latestMonth ? d.months[d.latestMonth].record : null;
+    const latest = d.latestMonth ? d.months[d.latestMonth] : null;
     let html = '<div class="kpi-row">' +
       kpi('House Cup rank', d.rank + '<small> / ' + C.departments.length + '</small>', fmt(d.housePoints, 0) + ' house points') +
-      kpi('Period average', fmt(d.periodAvg), d.band ? d.band.label : 'No scores yet') +
-      kpi('Latest month', fmt(d.latestScore), d.latestMonth ? monthLabel(d.latestMonth) : '--') +
+      kpi('Period average', fmt(d.periodAvg), d.band ? d.band.label : 'No ratings yet') +
+      kpi('Latest month', fmt(d.latestScore), latest ? monthLabel(d.latestMonth) + ' · ' + latest.result.count + ' rating' + (latest.result.count === 1 ? '' : 's') : '--') +
       kpi('Team size', d.StaffCount || d.members.length, 'Lead: ' + esc(d.DepartmentLead)) + '</div>';
-    html += '<div class="card" style="margin-top:20px"><div class="card-head"><h2>Monthly scores by perspective</h2><span class="muted">' + esc(d.Objective || '') + '</span></div>';
+    html += '<div class="card" style="margin-top:20px"><div class="card-head"><h2>Monthly ratings from staff</h2><span class="muted">' + esc(d.Objective || '') + '</span></div>';
     if (months.length) {
-      html += '<div class="table-wrap"><table class="data-table heat"><thead><tr><th>Perspective</th>' + months.map(function (m) { return '<th class="num">' + monthLabel(m) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        PERSPECTIVES.map(function (p) {
-          return '<tr><td>' + esc(p.name) + ' <span class="muted">(' + p.weight + ')</span></td>' + months.map(function (m) {
-            const x = d.months[m].result.perspectives[p.key];
-            const pct = x.weight ? x.earned / x.weight * 100 : null;
-            return '<td class="cell"><span style="background:' + scoreColour(pct) + '">' + (x.weight ? fmt(x.earned / x.weight * p.weight) : '--') + '</span></td>';
-          }).join('') + '</tr>';
-        }).join('') +
-        '<tr><td><b>Total / 100</b></td>' + months.map(function (m) { const v = d.months[m].result.score; return '<td class="cell"><span style="background:' + scoreColour(v) + '">' + fmt(v) + '</span></td>'; }).join('') + '</tr>' +
+      const row = function (label, fn, colour) {
+        return '<tr><td>' + label + '</td>' + months.map(function (m) {
+          const x = d.months[m].result;
+          return '<td class="cell"><span style="background:' + (colour ? scoreColour(x.score) : 'transparent') + '">' + fn(x) + '</span></td>';
+        }).join('') + '</tr>';
+      };
+      html += '<div class="table-wrap"><table class="data-table heat"><thead><tr><th></th>' + months.map(function (m) { return '<th class="num">' + monthLabel(m) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        row('Average rating (1 to 5)', function (x) { return fmt(x.rating, 2); }, true) +
+        row('Ratings received', function (x) { return x.count; }, false) +
+        row('<b>House points / 100</b>', function (x) { return fmt(x.score, 0); }, true) +
         '</tbody></table></div>';
-    } else html += '<p class="empty">No scorecards yet.</p>';
-    if (latest && (latest.ReviewerSummary || latest.Achievements || latest.Priorities)) {
-      html += '<div class="notes-grid">' +
-        (latest.Achievements ? '<div><span class="muted">Achievements (' + monthLabel(d.latestMonth) + ')</span><p>' + esc(latest.Achievements) + '</p></div>' : '') +
-        (latest.Priorities ? '<div><span class="muted">Priorities next period</span><p>' + esc(latest.Priorities) + '</p></div>' : '') +
-        (latest.ReviewerSummary ? '<div><span class="muted">Reviewer summary</span><p>' + esc(latest.ReviewerSummary) + '</p></div>' : '') + '</div>';
+    } else html += '<p class="empty">No ratings yet.</p>';
+    if (user.isAdmin && latest) {
+      const notes = latest.records.filter(function (r) { return r.ReviewerSummary; });
+      html += '<h3 class="sub-h">Comments for ' + monthLabel(d.latestMonth) + ' <span class="muted">(only admins see these)</span></h3>' +
+        (notes.length ? notes.map(function (r) {
+          return '<div class="list-item"><div class="li-main"><div class="li-title">' + esc(r.Reviewer || 'Staff') + (r.RaterDepartment ? ' <span class="muted">· ' + esc(r.RaterDepartment) + '</span>' : '') + '</div>' +
+            '<div class="li-sub">' + esc(r.ReviewerSummary) + '</div></div>' + chip({ rating: Math.round(Number(r.OverallRating)) || 1, label: RATING_LABELS[Math.round(Number(r.OverallRating))] || '--' }) + '</div>';
+        }).join('') : '<p class="muted">No comments this month.</p>');
     }
     html += '</div>';
     $('#deptSummary').innerHTML = html;
+  }
 
-    const denied = checkScorecardPermission(user, d.Department);
-    const form = $('#deptForm');
-    if (denied) {
-      form.hidden = true;
-      $('#dsLocked').innerHTML = lockCard('Scorecard submission is locked',
-        'The monthly departmental scorecard is submitted by the person People Operations approves for ' + esc(d.Department) + ' (usually the department lead). You can follow your department\'s results above.');
-    } else {
-      $('#dsLocked').innerHTML = '<div class="section-head" style="margin-top:28px"><div><p class="eyebrow">Submit</p><h2>' + esc(d.Department) + ' scorecard</h2></div></div>';
-      form.hidden = false;
-      if (!$('#dsReviewer').value || !user.isAdmin) $('#dsReviewer').value = user.FullName;
-      $('#dsReviewer').readOnly = !user.isAdmin;
+  /* ---------- Rating each department ---------- */
+  let rateSig = '';
+  function myRatings(month) {
+    const mine = {};
+    raw.deptScores.forEach(function (r) {
+      if (String(r.RaterID) === user.StaffID && r.Month === month) mine[r.Department] = r;
+    });
+    return mine;
+  }
+
+  function renderRating(force) {
+    const box = $('#rateBody');
+    const month = currentMonth();
+    const st = C.settings;
+    const open = deptRatingOpen(st), own = ownDeptRatingAllowed(st);
+    const mine = myRatings(month);
+    const depts = C.departments.slice().sort(function (a, b) { return a.Department.localeCompare(b.Department); });
+    const sig = JSON.stringify([user.StaffID, month, open, own, depts.map(function (d) { return d.Department; }),
+      Object.keys(mine).sort().map(function (k) { return [k, mine[k].OverallRating, mine[k].ReviewerSummary, mine[k].Timestamp]; })]);
+    if (!force && sig === rateSig) return;
+    rateSig = sig;
+
+    // keep anything typed or clicked but not saved yet
+    const drafts = {};
+    $$('.rate-card', box).forEach(function (c) {
+      const r = c.querySelector('.rating input:checked');
+      drafts[c.dataset.dept] = { rating: r ? r.value : '', comment: c.querySelector('textarea').value };
+    });
+
+    let html = '<div class="section-head" style="margin-top:28px"><div><p class="eyebrow">Your ratings · ' + monthLabel(month) + '</p><h2>Rate each department</h2></div></div>';
+    if (!open) {
+      box.innerHTML = html + lockCard('Department rating is closed', 'People Operations opens department rating each month. You can still follow the results above and in the House Cup.');
+      return;
     }
+    const rateable = depts.filter(function (d) { return own || d.Department !== user.Department; });
+    const done = rateable.filter(function (d) { return mine[d.Department]; }).length;
+    html += '<div class="card rate-progress"><div class="row-between"><b>' + done + ' of ' + rateable.length + ' departments rated</b><span class="muted">Your ratings are private. Departments only see their average.</span></div>' +
+      '<div class="progress"><span style="width:' + (rateable.length ? done / rateable.length * 100 : 0).toFixed(0) + '%"></span></div>' +
+      (own ? '' : '<p class="muted small" style="margin:8px 0 0">You don\'t rate your own department (' + esc(user.Department) + ').</p>') + '</div>';
+    html += '<div class="rate-grid">' + rateable.map(function (d, i) {
+      const m = mine[d.Department];
+      return '<div class="card rate-card" data-dept="' + esc(d.Department) + '">' +
+        '<div class="rate-head"><span class="rate-dot" style="background:' + esc(d.HouseColour || '#2F80FF') + ';color:' + esc(d.HouseColour || '#2F80FF') + '"></span>' +
+        '<div><h3>' + esc(d.Department) + '</h3><div class="muted">' + esc(d.Objective || '') + '</div></div>' +
+        (m ? '<span class="chip st-Complete">Rated ' + esc(m.OverallRating) + '</span>' : '<span class="chip st-Pending">Not rated</span>') + '</div>' +
+        ratingInput('rate' + i) +
+        '<textarea rows="2" placeholder="Comment (optional): what did ' + esc(d.Department) + ' do well, or what should improve?"></textarea>' +
+        '<button type="button" class="btn small ' + (m ? '' : 'primary') + '" data-rate-save>' + (m ? 'Update rating' : 'Save rating') + '</button></div>';
+    }).join('') + '</div>';
+    box.innerHTML = html;
+
+    $$('.rate-card', box).forEach(function (c) {
+      const m = mine[c.dataset.dept], dr = drafts[c.dataset.dept];
+      const val = dr ? dr.rating : (m ? String(m.OverallRating) : '');
+      const comment = dr ? dr.comment : (m ? m.ReviewerSummary || '' : '');
+      if (val) { const inp = c.querySelector('.rating input[value="' + val + '"]'); if (inp) inp.checked = true; }
+      c.querySelector('textarea').value = comment;
+      updateRatingTexts(c);
+    });
+  }
+
+  async function saveDeptRating(btn) {
+    const card = btn.closest('.rate-card');
+    const dept = card.dataset.dept;
+    const el = card.querySelector('.rating input:checked');
+    if (!el) return toast('Choose a rating from 1 to 5 for ' + dept + ' first', true);
+    busy(btn, true);
+    try {
+      await api('submitDeptScore', { Department: dept, OverallRating: Number(el.value), ReviewerSummary: card.querySelector('textarea').value.trim() });
+      toast(dept + ': your rating of ' + el.value + ' is saved');
+      await refreshFresh();
+    } catch (err) {
+      if (err.code === 'SESSION') return signOut(err.message);
+      toast(err.message, true);
+    } finally { busy(btn, false); }
   }
 
   /* ---------- House cup ---------- */
@@ -873,7 +944,7 @@
     const w = C.influence, mgr = s.managerResult, self = s.selfResult, he = s.houseEffect;
     const d = C.deptMap[s.Department];
     const deptMonths = d ? Object.keys(d.months).sort().map(function (m) {
-      return '<span class="chip r' + (Scoring.band(d.months[m].result.score) || { rating: 1 }).rating + '">' + monthLabel(m) + ': ' + fmt(d.months[m].result.score) + '</span>';
+      return '<span class="chip r' + (Scoring.ratingBand(d.months[m].result.score) || { rating: 1 }).rating + '">' + monthLabel(m) + ': ' + fmt(d.months[m].result.score) + '</span>';
     }).join(' ') : '';
     const docs = C.documents.filter(function (x) { return x.StaffID === s.StaffID; });
     $('#profileBody').innerHTML =
@@ -1028,33 +1099,6 @@
     $('#appraisalFields').innerHTML = h;
   }
 
-  function buildDeptForm() {
-    let h = '<div class="card form-section"><h2><span class="num-badge">1</span>Review information</h2>' +
-      '<div class="field-row"><div class="field"><label>Review month</label><input type="month" name="Month" id="dsMonth" required></div>' +
-      '<div class="field"><label>Reviewer(s)</label><input name="Reviewer" id="dsReviewer" required></div></div></div>';
-    let n = 2;
-    PERSPECTIVES.forEach(function (p) {
-      h += '<div class="card form-section"><h2><span class="num-badge">' + (n++) + '</span>' + esc(p.name) + ' · ' + p.weight + '%</h2>' +
-        '<p class="muted">Weighted score = (rating ÷ 5) × metric weight. Leave a metric unrated if it does not apply; its weight is shared across the rated metrics.</p>';
-      DEPT_METRICS.filter(function (m) { return m.perspective === p.key; }).forEach(function (m) {
-        h += '<div class="item"><div class="item-head"><div><div class="item-title">' + esc(m.name) + '</div><div class="item-crit">' + esc(m.criteria) + '</div></div><span class="weight-tag">' + m.weight.toFixed(2) + '%</span></div>' +
-          '<div class="field-row"><div class="field"><label>Target</label><input name="' + m.key + '_Target"></div><div class="field"><label>Actual result / evidence</label><input name="' + m.key + '_Actual"></div></div>' +
-          '<div class="field"><span>Rating</span>' + ratingInput(m.key + '_Rating') + '</div></div>';
-      });
-      h += '</div>';
-    });
-    h += '<div class="card form-section"><h2><span class="num-badge">' + (n++) + '</span>Department self-assessment & review</h2>' +
-      '<div class="field"><label>A. Major achievements and business impact</label><textarea name="Achievements" rows="2"></textarea></div>' +
-      '<div class="field"><label>B. Key operational bottlenecks and challenges</label><textarea name="Bottlenecks" rows="2"></textarea></div>' +
-      '<div class="field"><label>C. Improvement priorities for the next review period</label><textarea name="Priorities" rows="2"></textarea></div>' +
-      '<div class="field"><label>D. Support required from management / other departments</label><textarea name="SupportRequired" rows="2"></textarea></div>' +
-      '<div class="field"><label>Overall reviewer summary & action plan</label><textarea name="ReviewerSummary" rows="3"></textarea></div></div>' +
-      '<div class="card form-section"><h2><span class="num-badge">' + n + '</span>Attach the Word scorecard (optional)</h2>' +
-      '<label class="dropzone small"><input type="file" name="__file" accept=".doc,.docx"><span class="dz-text">Choose a .doc or .docx file</span></label></div>';
-    $('#deptFields').innerHTML = h;
-    $('#dsMonth').value = currentMonth();
-  }
-
   function staffOptions(selected) {
     return '<option value="">Select a staff member…</option>' + C.departments.slice().sort(function (a, b) { return a.Department.localeCompare(b.Department); }).map(function (d) {
       return '<optgroup label="' + esc(d.Department) + '">' + d.members.map(function (s) {
@@ -1109,20 +1153,6 @@
     return out;
   }
 
-  function collectDept(form) {
-    const fd = new FormData(form);
-    const out = {};
-    SHEET_HEADERS.Departmental_Scorecards.forEach(function (h) { out[h] = ''; });
-    ['Month', 'Reviewer', 'Achievements', 'Bottlenecks', 'Priorities', 'SupportRequired', 'ReviewerSummary'].forEach(function (k) { out[k] = String(fd.get(k) || '').trim(); });
-    out.Department = dsDept;
-    DEPT_METRICS.forEach(function (m) {
-      out[m.key + '_Target'] = String(fd.get(m.key + '_Target') || '').trim();
-      out[m.key + '_Actual'] = String(fd.get(m.key + '_Actual') || '').trim();
-      out[m.key + '_Rating'] = readRating(form, m.key + '_Rating');
-    });
-    return out;
-  }
-
   function updateAppraisalScore() {
     if (!C) return;
     const form = $('#appraisalForm');
@@ -1139,20 +1169,6 @@
       const w = C.influence;
       $('#apNote').innerHTML = 'With ' + esc(s.Department) + ' at ' + fmt(s.deptAvg) + ', this review alone would give a final score of about <b>' + fmt(r.score * (1 - w) + s.deptAvg * w) + '</b>.';
     } else $('#apNote').textContent = '';
-  }
-
-  function updateDeptScore() {
-    const form = $('#deptForm');
-    updateRatingTexts(form);
-    const r = Scoring.deptRecordScore(collectDept(form));
-    $('#dsScore').textContent = fmt(r.score);
-    const b = Scoring.band(r.score);
-    $('#dsBand').innerHTML = b ? chip(b) : 'Rate metrics to see a score';
-    $('#dsPersp').innerHTML = PERSPECTIVES.map(function (p) {
-      const x = r.perspectives[p.key];
-      const pct = x.weight ? x.earned / x.weight * 100 : 0;
-      return '<div><div class="row"><span>' + esc(p.name) + '</span><span>' + fmt(x.weight ? x.earned / x.weight * p.weight : null) + ' / ' + p.weight + '</span></div><div class="progress"><span style="width:' + pct.toFixed(0) + '%"></span></div></div>';
-    }).join('');
   }
 
   function fileToBase64(file) {
@@ -1197,31 +1213,6 @@
       await refreshFresh();
       configureAppraisal(true);
       if (apCtx.mode === 'review') showView('team'); else if (apCtx.mode === 'self') showView('dashboard');
-    } catch (err) {
-      if (err.code === 'SESSION') return signOut(err.message);
-      toast(err.message, true);
-    } finally { busy(btn, false); }
-  }
-
-  async function submitDept(e) {
-    e.preventDefault();
-    const form = e.target, btn = $('button[type=submit]', form);
-    const d = collectDept(form);
-    const r = Scoring.deptRecordScore(d);
-    if (r.score === null) return toast('Rate at least one metric before submitting', true);
-    busy(btn, true);
-    try {
-      const fileInput = $('input[name=__file]', form);
-      if (fileInput.files[0]) {
-        const up = await uploadFile(fileInput.files[0], { Department: d.Department, FormType: 'Departmental Scorecard', SubmittedBy: 'Department Lead', ReviewPeriod: d.Month, Notes: 'Attached to scorecard' });
-        d.DocumentLink = up.url || '';
-      }
-      const res = await api('submitDeptScore', d);
-      toast(d.Department + ' scorecard for ' + monthLabel(d.Month) + ' saved (' + fmt(r.score) + ' points) · ' + (res.id || ''));
-      form.reset(); $('#dsMonth').value = currentMonth(); resetDropzones(form);
-      await refreshFresh();
-      updateDeptScore();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       if (err.code === 'SESSION') return signOut(err.message);
       toast(err.message, true);
@@ -1310,12 +1301,9 @@
     apForm.addEventListener('reset', function () { setTimeout(function () { resetDropzones(apForm); if (C) { configureAppraisal(true); } }, 0); });
     apForm.addEventListener('submit', submitAppraisal);
 
-    const dsForm = $('#deptForm');
-    dsForm.addEventListener('input', updateDeptScore);
-    dsForm.addEventListener('change', updateDeptScore);
-    dsForm.addEventListener('reset', function () { setTimeout(function () { $('#dsMonth').value = currentMonth(); if (user) $('#dsReviewer').value = user.FullName; resetDropzones(dsForm); updateDeptScore(); }, 0); });
-    dsForm.addEventListener('submit', submitDept);
-    $('#dsViewDept').addEventListener('change', function (e) { dsDept = e.target.value; dsForm.reset(); renderDepartment(); });
+    $('#rateBody').addEventListener('change', function (e) { const c = e.target.closest('.rate-card'); if (c) updateRatingTexts(c); });
+    $('#rateBody').addEventListener('click', function (e) { const b = e.target.closest('[data-rate-save]'); if (b) saveDeptRating(b); });
+    $('#dsViewDept').addEventListener('change', function (e) { dsDept = e.target.value; renderDepartment(); });
 
     $('#docType').addEventListener('change', toggleDocFields);
     $('#docForm').addEventListener('submit', submitDoc);
@@ -1342,7 +1330,6 @@
   /* ---------------- start ---------------- */
   initLogo();
   buildAppraisalForm();
-  buildDeptForm();
   bindEvents();
   loadPublicConfig();
   try { session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { session = null; }
@@ -1353,7 +1340,7 @@
       if (!user) return;
       apCtx = { mode: 'self', staffId: user.StaffID, by: 'Appraisee' };
       dsDept = user.Department;
-      configureAppraisal(true); renderDepartment(); updateDeptScore();
+      configureAppraisal(true); renderDepartment();
       const start = (location.hash || '#dashboard').slice(1);
       showView(start, true);
     });
