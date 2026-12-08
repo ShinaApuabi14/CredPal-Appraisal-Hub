@@ -124,17 +124,15 @@ function generateSampleData() {
         Month: m,
         Reviewer: 'Executive Management'
       };
-      DEPT_METRICS.forEach(function (met) {
-        const r = sampleClampRating(deptStrength[d.Department] + drift + (rnd() - 0.5) * 1.6);
-        row[met.key + '_Target'] = 'Agreed target';
-        row[met.key + '_Actual'] = r >= 4 ? 'Above target' : (r === 3 ? 'On target' : 'Below target');
-        row[met.key + '_Rating'] = r;
-      });
+      // 14 draws, as in earlier versions, so the sample names and scores stay the same
+      let sum = 0;
+      for (let k = 0; k < 14; k++) sum += sampleClampRating(deptStrength[d.Department] + drift + (rnd() - 0.5) * 1.6);
+      row.OverallRating = sampleClampRating(sum / 14);
+      row.ReviewerSummary = '';
       row.Achievements = '';
       row.Bottlenecks = '';
       row.Priorities = '';
       row.SupportRequired = '';
-      row.ReviewerSummary = '';
       row.DocumentLink = '';
       deptScores.push(row);
     });
