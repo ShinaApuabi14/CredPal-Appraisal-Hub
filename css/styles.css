@@ -461,3 +461,17 @@ input[readonly] { opacity: .7; }
   .tabs { order: 3; width: 100%; margin-left: 0; }
   .sync-pill { margin-left: auto; }
 }
+/* =====================================================================
+   v5: staff rate each department
+   ===================================================================== */
+.rate-progress { margin-bottom: 16px; }
+.row-between { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+.rate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.rate-grid > .card + .card { margin-top: 0; }
+.rate-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+.rate-head { display: flex; gap: 12px; align-items: flex-start; }
+.rate-head > div { flex: 1; min-width: 0; }
+.rate-head .muted { font-size: 12px; }
+.rate-dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; margin-top: 6px; box-shadow: 0 0 10px currentColor; }
+.rate-card .btn { align-self: flex-start; }
+@media (max-width: 600px) { .rate-grid { grid-template-columns: 1fr; } }
