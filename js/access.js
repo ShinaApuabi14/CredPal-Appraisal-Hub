@@ -152,6 +152,63 @@ function latestDeptRatings(rows) {
   return order.map(function (k) { return map[k]; });
 }
 
+/* Comments cell: one line per department, "Finance: comment" */
+function deptCommentFor(text, dept) {
+  const pre = dept + ': ';
+  const line = String(text || '').split('\n').filter(function (l) { return l.indexOf(pre) === 0; })[0];
+  return line ? line.slice(pre.length) : '';
+}
+function setDeptComment(text, dept, comment) {
+  const pre = dept + ': ';
+  const lines = String(text || '').split('\n').filter(function (l) { return l && l.indexOf(pre) !== 0; });
+  const c = String(comment || '').replace(/\s+/g, ' ').trim();
+  if (c) lines.push(pre + c);
+  return lines.join('\n');
+}
+
+/* Sheet rows (one per person per month) -> one record per rating.
+   Rows in the old layout (with a Department column) pass straight through. */
+function deptRatingsToLong(rows, deptNames) {
+  const out = [];
+  rows.forEach(function (r) {
+    if (r.Department) { out.push(r); return; }
+    deptNames.forEach(function (n) {
+      const v = r[n];
+      if (v === '' || v === null || v === undefined) return;
+      const o = { RecordID: r.RecordID + '|' + n, Timestamp: r.Timestamp, Department: n, Month: r.Month, RaterID: r.RaterID,
+                  Reviewer: r.Rater, RaterDepartment: r.RaterDepartment, ReviewerSummary: deptCommentFor(r.Comments, n) };
+      o[DEPT_RATING_FIELD] = v;
+      out.push(o);
+    });
+  });
+  return out;
+}
+
+/* One record per rating -> sheet rows (used to convert the old layout) */
+function deptRatingsToWide(rows) {
+  const groups = {}, order = [];
+  latestDeptRatings(rows).forEach(function (r) {
+    let rating = r[DEPT_RATING_FIELD];
+    if (rating === '' || rating === null || rating === undefined) {
+      const vals = Object.keys(r).filter(function (k) { return /_Rating$/.test(k) && r[k] !== '' && r[k] !== null && r[k] !== undefined; })
+        .map(function (k) { return Number(r[k]); }).filter(function (v) { return !isNaN(v); });
+      rating = vals.length ? Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length * 100) / 100 : '';
+    }
+    if (rating === '' || !r.Department || !r.Month) return;
+    const k = (r.RaterID ? r.RaterID : 'legacy:' + (r.Reviewer || '')) + '|' + r.Month;
+    if (!groups[k]) {
+      groups[k] = { RecordID: r.RecordID, Timestamp: r.Timestamp, Month: r.Month, RaterID: r.RaterID || '', Rater: r.Reviewer || '',
+                    RaterDepartment: r.RaterDepartment || '', Comments: '' };
+      order.push(k);
+    }
+    const g = groups[k];
+    g[r.Department] = Number(rating);
+    if (String(r.Timestamp) > String(g.Timestamp)) g.Timestamp = r.Timestamp;
+    if (r.ReviewerSummary) g.Comments = setDeptComment(g.Comments, r.Department, r.ReviewerSummary);
+  });
+  return order.map(function (k) { return groups[k]; });
+}
+
 function deptRatingOpen(settings) {
   const v = settings ? settings.DEPT_RATING_OPEN : '';
   return (v === undefined || v === null || String(v).trim() === '') ? true : isYes(v);
