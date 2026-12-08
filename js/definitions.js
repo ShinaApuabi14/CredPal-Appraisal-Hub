@@ -100,16 +100,18 @@ function buildAppraisalHeaders() {
   return h;
 }
 
-function buildDeptScoreHeaders() {
-  return ['RecordID', 'Timestamp', 'Department', 'Month', 'RaterID', 'Reviewer', 'RaterDepartment', DEPT_RATING_FIELD, 'ReviewerSummary'];
-}
+/* Departmental_Scorecards sheet: one row per person per month, one column
+   per department (named exactly as in the Departments sheet), then Comments.
+   An empty department cell means that person hasn't rated it. */
+const DEPT_BASE_COLUMNS = ['RecordID', 'Timestamp', 'Month', 'RaterID', 'Rater', 'RaterDepartment'];
+function deptSheetHeaders(deptNames) { return DEPT_BASE_COLUMNS.concat(deptNames, ['Comments']); }
 
 const SHEET_HEADERS = {
   Staff: ['StaffID', 'FullName', 'Email', 'Department', 'Designation', 'LineManagerID', 'LineManager', 'DateJoined', 'Status',
           'Role', 'AppraisalAccess', 'ScorecardAccess'],
   Departments: ['Department', 'DeptCode', 'DepartmentLead', 'HouseColour', 'Objective'],
   Personal_Appraisals: buildAppraisalHeaders(),
-  Departmental_Scorecards: buildDeptScoreHeaders(),
+  Departmental_Scorecards: deptSheetHeaders([]),   // department columns are added from the Departments sheet
   Documents: ['DocID', 'Timestamp', 'StaffID', 'StaffName', 'Department', 'FormType', 'SubmittedBy', 'ReviewPeriod', 'FileName', 'FileUrl', 'Notes'],
   Accounts: ['Email', 'FullName', 'StaffID', 'Status', 'RequestedAt', 'ApprovedBy', 'ApprovedAt', 'LastLogin', 'Notes', 'PasswordHash', 'Salt'],
   Settings: ['Key', 'Value', 'Description']
