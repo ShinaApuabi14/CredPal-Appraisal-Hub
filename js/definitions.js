@@ -59,30 +59,10 @@ const APPRAISAL_TYPES = ['Probation', 'Annual', 'Quarterly'];
 const SUBMITTER_ROLES = ['Appraisee', 'Line Manager'];
 const PEOPLE_OPS_STATUSES = ['Confirmed / Approved', 'Extended Probation', 'Performance Improvement Plan', 'Unapproved / Exit'];
 
-/* Departmental scorecard: balanced scorecard perspectives and metrics */
-const PERSPECTIVES = [
-  { key: 'FIN', name: 'Financial',         weight: 30 },
-  { key: 'CUS', name: 'Customer',          weight: 25 },
-  { key: 'INT', name: 'Internal Process',  weight: 25 },
-  { key: 'LNG', name: 'Learning & Growth', weight: 20 }
-];
-
-const DEPT_METRICS = [
-  { key: 'FinContribution',  perspective: 'FIN', name: 'Financial contribution',   weight: 7.5,     criteria: 'Contribution to revenue, margin, savings or other agreed business outcome attributable to the department.' },
-  { key: 'Overhead',         perspective: 'FIN', name: 'Overhead expenses',        weight: 7.5,     criteria: 'Actual departmental overhead against approved budget; explain material variances.' },
-  { key: 'ProfitContrib',    perspective: 'FIN', name: 'Profit contribution',      weight: 7.5,     criteria: 'Contribution to profitability or unit economics where the department has direct influence.' },
-  { key: 'CostControl',      perspective: 'FIN', name: 'Cost control',             weight: 7.5,     criteria: 'Cost discipline, resource utilisation and avoidance of unnecessary spend.' },
-  { key: 'ServiceQuality',   perspective: 'CUS', name: 'Service quality',          weight: 25 / 3,  criteria: 'Service delivery against agreed standards, SLAs and quality expectations.' },
-  { key: 'CustomerSat',      perspective: 'CUS', name: 'Customer satisfaction',    weight: 25 / 3,  criteria: 'Customer feedback, satisfaction scores, complaints and retention.' },
-  { key: 'InternalSat',      perspective: 'CUS', name: 'Internal stakeholder satisfaction', weight: 25 / 3, criteria: "Feedback from teams that depend on the department's services." },
-  { key: 'ProcessQuality',   perspective: 'INT', name: 'Process quality',          weight: 6.25,    criteria: 'Accuracy, consistency, completeness and reliability of key processes.' },
-  { key: 'ErrorRates',       perspective: 'INT', name: 'Error rates',              weight: 6.25,    criteria: 'Frequency and impact of errors, rework or preventable incidents (lower is better).' },
-  { key: 'Compliance',       perspective: 'INT', name: 'Compliance',               weight: 6.25,    criteria: 'Adherence to policies, controls, regulatory requirements and audit recommendations.' },
-  { key: 'OpEfficiency',     perspective: 'INT', name: 'Operational efficiency',   weight: 6.25,    criteria: 'Turnaround time, throughput, SLA achievement and use of resources.' },
-  { key: 'ProcessImprove',   perspective: 'LNG', name: 'Process improvement',      weight: 20 / 3,  criteria: 'Implemented improvements with measurable impact on quality, cost, risk or delivery.' },
-  { key: 'CapabilityDev',    perspective: 'LNG', name: 'Capability development',   weight: 20 / 3,  criteria: 'Progress on skills, training, knowledge-sharing and capability plans.' },
-  { key: 'CareerProgress',   perspective: 'LNG', name: 'Career progression',       weight: 20 / 3,  criteria: 'Role development, succession readiness, cross-training and growth opportunities.' }
-];
+/* Departmental appraisal: every staff member rates each department from 1 to 5
+   once a month. The department's score for the month is the average rating
+   out of 100 (average / 5 x 100). */
+const DEPT_RATING_FIELD = 'OverallRating';
 
 /* Default settings - written to the Settings sheet on setup.
    Edit values in the sheet, not here, once the system is live. */
@@ -103,6 +83,8 @@ const DEFAULT_SETTINGS = [
   ['ADMIN_NOTIFY_EMAIL',    '',                        'Optional: email address told about each new sign-up request'],
   ['MIN_PASSWORD_LENGTH',   '8',                       'Minimum password length (must also contain a letter and a number)'],
   ['SESSION_HOURS',         '6',                       'How long a login lasts (maximum 6 hours)'],
+  ['DEPT_RATING_OPEN',      'Yes',                     'Yes = staff can rate each department for the current month. No = close department rating'],
+  ['ALLOW_OWN_DEPT_RATING', 'No',                      'Yes = staff may also rate their own department'],
   ['UPLOAD_FOLDER_ID',      '',                        'Google Drive folder for uploaded Word documents (filled by setup)']
 ];
 
@@ -119,10 +101,7 @@ function buildAppraisalHeaders() {
 }
 
 function buildDeptScoreHeaders() {
-  const h = ['RecordID', 'Timestamp', 'Department', 'Month', 'Reviewer'];
-  DEPT_METRICS.forEach(function (m) { h.push(m.key + '_Target', m.key + '_Actual', m.key + '_Rating'); });
-  h.push('Achievements', 'Bottlenecks', 'Priorities', 'SupportRequired', 'ReviewerSummary', 'DocumentLink');
-  return h;
+  return ['RecordID', 'Timestamp', 'Department', 'Month', 'RaterID', 'Reviewer', 'RaterDepartment', DEPT_RATING_FIELD, 'ReviewerSummary'];
 }
 
 const SHEET_HEADERS = {
