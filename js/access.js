@@ -11,7 +11,11 @@
    - Line manager:     anyone who appears as LineManagerID for another
                        person. Also sees "My Team" and reviews each direct
                        report once that report's appraisal is open.
-   - ScorecardAccess:  may submit the monthly scorecard for own department.
+   - Department rating: every staff member rates each department (1 to 5)
+                       once a month, while DEPT_RATING_OPEN is Yes. Staff see
+                       their own ratings and each department's average, never
+                       who gave which rating. Admins see every rating.
+   - ScorecardAccess:  may upload a Word scorecard for own department.
    - Admin:            everything, for every department.
    ===================================================================== */
 
@@ -111,11 +115,12 @@ function scopeData(all, user) {
     return user.reports.indexOf(sid) > -1;
   });
 
-  /* Other departments: ratings only (for the House Cup), no written comments */
-  const deptScores = (all.deptScores || []).map(function (r) {
-    if (r.Department === user.Department) return r;
-    const o = { RecordID: r.RecordID, Timestamp: r.Timestamp, Department: r.Department, Month: r.Month };
-    DEPT_METRICS.forEach(function (m) { o[m.key + '_Rating'] = r[m.key + '_Rating']; });
+  /* Department ratings: the user's own in full; everyone else's as a bare
+     number, with the rater and comment removed */
+  const deptScores = latestDeptRatings(all.deptScores || []).map(function (r, i) {
+    if (r.RaterID && String(r.RaterID) === user.StaffID) return r;
+    const o = { RecordID: r.RecordID, Department: r.Department, Month: r.Month, RaterID: r.RaterID ? 'anon-' + i : '' };
+    Object.keys(r).forEach(function (k) { if (k === DEPT_RATING_FIELD || /_Rating$/.test(k)) o[k] = r[k]; });
     return o;
   });
 
@@ -134,6 +139,24 @@ function scopeData(all, user) {
     meta: meta
   };
 }
+
+/* One rating per person, department and month: a later row replaces an
+   earlier one. Rows saved before peer rating (no RaterID) count as one. */
+function latestDeptRatings(rows) {
+  const map = {}, order = [];
+  rows.forEach(function (r) {
+    const k = (r.RaterID ? 'id:' + r.RaterID : 'legacy') + '|' + r.Department + '|' + r.Month;
+    if (!(k in map)) order.push(k);
+    map[k] = r;
+  });
+  return order.map(function (k) { return map[k]; });
+}
+
+function deptRatingOpen(settings) {
+  const v = settings ? settings.DEPT_RATING_OPEN : '';
+  return (v === undefined || v === null || String(v).trim() === '') ? true : isYes(v);
+}
+function ownDeptRatingAllowed(settings) { return isYes(settings ? settings.ALLOW_OWN_DEPT_RATING : ''); }
 
 /* Each check returns '' when allowed, or the reason it is not */
 function checkAppraisalPermission(user, target, submittedBy) {
@@ -157,6 +180,12 @@ function checkScorecardPermission(user, department) {
   if (user.isAdmin) return '';
   if (!user.canScorecard) return 'You have not been approved to submit the departmental scorecard';
   if (String(department) !== String(user.Department)) return 'You can only submit the scorecard for your own department';
+  return '';
+}
+
+function checkDeptRatingPermission(user, department, settings) {
+  if (!deptRatingOpen(settings)) return 'Department rating is closed at the moment';
+  if (String(department) === String(user.Department) && !ownDeptRatingAllowed(settings)) return 'You can\'t rate your own department';
   return '';
 }
 
