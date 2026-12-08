@@ -51,24 +51,22 @@ const Scoring = (function () {
     return { kpiAvg: kpiAvg, compAvg: compAvg, kpiPct: kpiPct, compPct: compPct, score: score, comps: comps, kpis: kpis };
   }
 
-  /* One departmental scorecard -> 0..100.
-     Unrated metrics are left out and their weight is redistributed,
-     as the scorecard's "not applicable" note asks. */
+  /* One departmental rating -> 0..100 (rating / 5 x 100).
+     Rows saved before the switch to a single rating have no OverallRating,
+     so their old metric ratings are averaged instead. */
   function deptRecordScore(r) {
-    let earned = 0, weightUsed = 0;
-    const byPerspective = {};
-    PERSPECTIVES.forEach(function (p) { byPerspective[p.key] = { earned: 0, weight: 0, max: p.weight }; });
-    DEPT_METRICS.forEach(function (m) {
-      const rating = num(r[m.key + '_Rating']);
-      if (rating === null) return;
-      const pts = rating / 5 * m.weight;
-      earned += pts;
-      weightUsed += m.weight;
-      byPerspective[m.perspective].earned += pts;
-      byPerspective[m.perspective].weight += m.weight;
-    });
-    const score = weightUsed ? earned / weightUsed * 100 : null;
-    return { score: score, raw: earned, weightUsed: weightUsed, perspectives: byPerspective };
+    let rating = num(r[DEPT_RATING_FIELD]);
+    if (rating === null) {
+      rating = avg(Object.keys(r || {}).filter(function (k) { return /_Rating$/.test(k); }).map(function (k) { return num(r[k]); }));
+    }
+    return { rating: rating, score: rating === null ? null : rating / 5 * 100 };
+  }
+
+  /* Department label taken from the average rating, so a 2 reads "Below Expectations" */
+  function ratingBand(score) {
+    if (score === null || score === undefined) return null;
+    const r = Math.max(1, Math.min(5, Math.round(score / 20)));
+    return { rating: r, label: RATING_LABELS[r] };
   }
 
   function monthInWindow(month, settings) {
@@ -90,11 +88,20 @@ const Scoring = (function () {
     (data.departments || []).forEach(function (d) {
       depts[d.Department] = Object.assign({}, d, { months: {}, members: [], periodAvg: null, housePoints: 0 });
     });
-    (data.deptScores || []).forEach(function (r) {
+    latestDeptRatings(data.deptScores || []).forEach(function (r) {
       const d = depts[r.Department];
       if (!d || !r.Month) return;
-      // a later row in the sheet replaces an earlier one for the same month
-      d.months[r.Month] = { record: r, result: deptRecordScore(r) };
+      (d.months[r.Month] = d.months[r.Month] || { records: [] }).records.push(r);
+    });
+    /* month score = average of everyone's ratings for that department */
+    Object.keys(depts).forEach(function (k) {
+      Object.keys(depts[k].months).forEach(function (m) {
+        const mo = depts[k].months[m];
+        const ratings = mo.records.map(function (r) { return deptRecordScore(r).rating; }).filter(function (v) { return v !== null; });
+        const avgR = avg(ratings);
+        mo.record = mo.records[mo.records.length - 1];
+        mo.result = { rating: avgR, count: ratings.length, score: avgR === null ? null : avgR / 5 * 100 };
+      });
     });
     const allMonths = {};
     Object.keys(depts).forEach(function (k) {
@@ -111,7 +118,7 @@ const Scoring = (function () {
       const sortedMonths = Object.keys(d.months).sort();
       d.latestMonth = sortedMonths[sortedMonths.length - 1] || null;
       d.latestScore = d.latestMonth ? d.months[d.latestMonth].result.score : null;
-      d.band = band(d.periodAvg);
+      d.band = ratingBand(d.periodAvg);
     });
 
     /* Staff: latest manager and self appraisal for the current period */
@@ -172,5 +179,5 @@ const Scoring = (function () {
     };
   }
 
-  return { compute: compute, appraisalScore: appraisalScore, deptRecordScore: deptRecordScore, band: band, num: num, avg: avg };
+  return { compute: compute, appraisalScore: appraisalScore, deptRecordScore: deptRecordScore, band: band, ratingBand: ratingBand, num: num, avg: avg };
 })();
