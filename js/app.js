@@ -348,7 +348,8 @@
       const email = $('#suEmail').value, name = $('#suName').value.trim();
       if (!step2) {
         if (name.length < 3) throw new Error('Enter your full name');
-        const bad = emailProblem(email, pubCfg.domain); if (bad) throw new Error(bad);
+        // only check the format here; the Apps Script checks the allowed domains against the Settings sheet
+        const bad = emailProblem(email, ''); if (bad) throw new Error(bad);
         const r = await api('signupStart', { email: email, fullName: name });
         $('#suName').readOnly = true; $('#suEmail').readOnly = true;
         $('.su-step2').hidden = false;
